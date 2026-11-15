@@ -55,6 +55,12 @@ export interface Phrase {
    * skip it whenever the condition doesn't hold. An array means any-of.
    */
   condition?: PhraseCondition | PhraseCondition[];
+  /**
+   * Earned lines: only plays once the runner has this many saved runs. The
+   * words assume a regular ("you again — what is this, your tenth?"), so a
+   * first-timer never hears them.
+   */
+  minRuns?: number;
   /** Only for "km_marker" phrases: which kilometre this line announces. */
   km?: number;
   /** Only for "pace_figure": the split this line states, in seconds per km. */

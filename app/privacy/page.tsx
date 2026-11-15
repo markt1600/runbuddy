@@ -47,6 +47,11 @@ export default function PrivacyPage() {
           else does.
         </li>
         <li>
+          <strong>Trainer memory.</strong> Which pre-recorded lines you have already heard,
+          and the last few lines each trainer improvised for you, so they repeat themselves
+          less. It is used for nothing else.
+        </li>
+        <li>
           <strong>Apple Health.</strong> With your permission the app reads workouts and
           heart rate from Health to show them next to a run, and lets you adopt the
           Watch&apos;s distance. Health data is read on the phone and is not stored on our

@@ -7,6 +7,9 @@ import HealthPanel from "./HealthPanel";
 import type { SpeedUnit } from "@/lib/units";
 import { loadCardBg } from "@/lib/prefs";
 import { drawRunCard, saveCardToDevice, shareCard } from "@/lib/runCard";
+import { recentLines, rememberLine } from "@/lib/lineMemory";
+import { rewardsFor } from "@/lib/rewards";
+import type { RunHistoryDigest } from "@/lib/history";
 import type { Persona, RunStats } from "@/lib/types";
 
 // The post-run screen. The shareable card is the thing, so it fills the top
@@ -21,6 +24,12 @@ interface Props {
   /** The saved run's id — null for guests or while the save is in flight. */
   runId: string | null;
   speedUnit: SpeedUnit;
+  /** The saved-run digest — the trainer's memory, and what the card's stamp counts. */
+  history?: RunHistoryDigest | null;
+  /** Today's mood id for the trainer (lib/moods). */
+  mood?: string | null;
+  /** Whether the plan includes generated lines — the memory is only kept for those. */
+  generated?: boolean;
   onDone: () => void;
 }
 
@@ -111,6 +120,9 @@ export default function SummaryScreen({
   stats: initialStats,
   runId: initialRunId,
   speedUnit,
+  history,
+  mood,
+  generated = true,
   onDone,
 }: Props) {
   const [comment, setComment] = useState<string | null>(null);
@@ -161,6 +173,10 @@ export default function SummaryScreen({
       : Date.now(),
   }).current;
 
+  // Streak and run count for the card. The digest refreshes once this run
+  // has saved, and the card redraws with it counted.
+  const rewards = rewardsFor(history ?? null);
+
   const fallbackSub = persona.positive
     ? "Every step of that was yours. Be proud!"
     : "Don't get cocky ah, kanina. Same time tomorrow.";
@@ -178,9 +194,18 @@ export default function SummaryScreen({
   // handed the music back to full — so the sum-up came out at a fraction of
   // the run's level and got buried under the runner's playlist.
   const voiceRef = useRef<VoiceEngine | null>(null);
+  // Read at call time, not captured: the closing line is fetched once on
+  // mount, and again after a Watch conform with whatever is current then.
+  const extrasRef = useRef({ mood, history, generated });
+  extrasRef.current = { mood, history, generated };
   const fetchComment = useCallback(
     async (s: RunStats, speak: boolean) => {
       const avgKmh = s.elapsedMs > 0 ? s.distanceKm / (s.elapsedMs / 3_600_000) : 0;
+      const extras = {
+        ...(extrasRef.current.mood ? { mood: extrasRef.current.mood } : {}),
+        ...(extrasRef.current.history ? { runnerHistory: extrasRef.current.history } : {}),
+        recentLines: recentLines(persona.id),
+      };
       try {
         const res = await fetch("/api/phrase", {
           method: "POST",
@@ -188,9 +213,12 @@ export default function SummaryScreen({
           body: JSON.stringify({
             persona: persona.id,
             category: "summary",
+            // Mood, history and what was already said ride along the same
+            // way they do mid-run; `extras` is spread into either context.
             // A treadmill run has no distance, pace or speed to talk about.
             context: s.treadmill
               ? {
+                  ...extras,
                   treadmill: true,
                   targetMinutes: s.targetMinutes,
                   elapsedMin: Math.round(s.elapsedMs / 60000),
@@ -200,6 +228,7 @@ export default function SummaryScreen({
                   }),
                 }
               : {
+                  ...extras,
                   distanceKm: Number(s.distanceKm.toFixed(2)),
                   elapsedMin: Math.round(s.elapsedMs / 60000),
                   avgPaceMinPerKm:
@@ -221,6 +250,7 @@ export default function SummaryScreen({
           : null;
         if (disposedRef.current || !data?.text) return;
         setComment(data.text);
+        if (extrasRef.current.generated) rememberLine(persona.id, data.text);
         if (!speak || !data.audioBase64) return;
         // The run screen's sign-off is still playing out; queue behind it
         // rather than speaking over the top.
@@ -276,6 +306,8 @@ export default function SummaryScreen({
         unit: speedUnit,
         comment: comment ?? fallbackSub,
         background: bgImg,
+        stamp: rewards.stamp,
+        frameColor: rewards.frame?.color ?? null,
       });
       setCardUrl(canvas.toDataURL("image/png"));
     };
@@ -300,7 +332,7 @@ export default function SummaryScreen({
     return () => {
       cancelled = true;
     };
-  }, [comment, persona, duo, stats, speedUnit, fallbackSub]);
+  }, [comment, persona, duo, stats, speedUnit, fallbackSub, rewards.stamp, rewards.frame?.color]);
 
   const withCard = useCallback(
     async (

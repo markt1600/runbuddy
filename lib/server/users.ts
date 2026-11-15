@@ -396,3 +396,67 @@ export async function listUsers(): Promise<UserProfile[]> {
   }
   return out.sort((a, b) => b.lastSeen - a.lastSeen);
 }
+
+// ---- trainer memory: what this runner has already heard ----
+//
+// Its own blob, not a profile field: it is rewritten after every run, and
+// the profile is read-modify-written by logins and friend adds — sharing
+// one file would have each trample the other's newest write.
+
+export interface TrainerMemory {
+  used: string[];
+  lines: Record<string, string[]>;
+  updatedAt: number;
+}
+
+const memoryPath = (uid: string) => `memory/${uid}.json`;
+const MEMORY_MAX_IDS = 6000;
+const MEMORY_MAX_LINES = 24;
+const MEMORY_MAX_LINE_LEN = 220;
+
+/** Keep only what the shape allows — the body comes straight from a client. */
+export function sanitizeMemory(raw: unknown, personaIds: string[]): TrainerMemory {
+  const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const used = Array.isArray(body.used)
+    ? [...new Set(body.used.filter((x): x is string => typeof x === "string" && /^[\w-]{1,64}$/.test(x)))].slice(
+        0,
+        MEMORY_MAX_IDS
+      )
+    : [];
+  const lines: Record<string, string[]> = {};
+  const rawLines = (body.lines && typeof body.lines === "object" ? body.lines : {}) as Record<string, unknown>;
+  for (const id of personaIds) {
+    const list = rawLines[id];
+    if (!Array.isArray(list)) continue;
+    const clean = list
+      .filter((l): l is string => typeof l === "string" && l.trim().length > 0)
+      .map((l) => l.slice(0, MEMORY_MAX_LINE_LEN))
+      .slice(-MEMORY_MAX_LINES);
+    if (clean.length) lines[id] = clean;
+  }
+  return { used, lines, updatedAt: Date.now() };
+}
+
+export async function readMemory(uid: string): Promise<TrainerMemory | null> {
+  if (!blobConfigured()) return null;
+  const pathname = memoryPath(uid);
+  const page = await list({ prefix: pathname, limit: 1 });
+  const hit = page.blobs.find((b) => b.pathname === pathname);
+  if (!hit) return null;
+  try {
+    const res = await fetch(bust(hit.url), { cache: "no-store" });
+    return res.ok ? ((await res.json()) as TrainerMemory) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeMemory(uid: string, memory: TrainerMemory): Promise<void> {
+  await put(memoryPath(uid), JSON.stringify(memory), {
+    access: "public",
+    contentType: "application/json",
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    cacheControlMaxAge: 0,
+  });
+}

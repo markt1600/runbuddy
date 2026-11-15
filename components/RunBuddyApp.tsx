@@ -17,6 +17,9 @@ import RunScreen from "./RunScreen";
 import SummaryScreen from "./SummaryScreen";
 import AdminScreen from "./AdminScreen";
 import { PERSONAS } from "@/lib/personas";
+import { moodFor } from "@/lib/moods";
+import { syncMemory } from "@/lib/lineMemory";
+import { planAllowsGenerated } from "@/lib/plan";
 import { ensureVoiceLibrary } from "@/lib/voiceLibrary";
 import { loadSpeedUnit, saveSpeedUnit, type SpeedUnit } from "@/lib/units";
 import {
@@ -171,6 +174,8 @@ export default function RunBuddyApp() {
       return;
     }
     if (auth.historyAvailable) refreshHistory();
+    // A new phone or a reinstall picks up what the trainers already said.
+    void syncMemory();
     let cancelled = false;
     void fetch("/api/profile")
       .then((res) => (res.ok ? res.json() : null))
@@ -396,6 +401,9 @@ export default function RunBuddyApp() {
   }, []);
 
   const persona = PERSONAS[personaId];
+  // The trainer's mood today. It only ever colours generated lines, so a
+  // plan without them has no mood to show or send.
+  const mood = planAllowsGenerated(auth.plan ?? "full") ? moodFor(personaId, runHistory) : null;
 
   return (
     // --persona, not --accent: the brand rust owns chrome and actions, and the
@@ -524,6 +532,7 @@ export default function RunBuddyApp() {
           onAutoPauseChange={setAutoPause}
           startDelay={startDelay}
           onStartDelayChange={setStartDelay}
+          mood={mood}
         />
       )}
       {screen === "admin" && <AdminScreen onBack={() => setScreen("setup")} />}
@@ -551,6 +560,7 @@ export default function RunBuddyApp() {
           }
           plan={auth.plan ?? "full"}
           history={runHistory}
+          mood={mood?.id ?? null}
           personalRecords={personalRecords}
           onPersonaChange={setPersonaId}
           duoWith={duoMode ? "ahlian" : null}
@@ -580,6 +590,7 @@ export default function RunBuddyApp() {
                   refreshHistory(); // next run's coach knows this one
                 })
                 .catch(() => {});
+              void syncMemory(); // and the account knows what was said on it
             }
           }}
         />
@@ -591,6 +602,9 @@ export default function RunBuddyApp() {
           stats={finalStats}
           runId={savedRunId}
           speedUnit={speedUnit}
+          history={runHistory}
+          mood={mood?.id ?? null}
+          generated={planAllowsGenerated(auth.plan ?? "full")}
           onDone={() => {
             setFinalStats(null);
             setSavedRunId(null);

@@ -19,13 +19,50 @@ export interface RunHistoryDigest {
   bestPace?: string; // fastest average pace over runs of 3km+
   bestPaceKm?: number; // the distance of the run that set bestPace
   runsLast30Days: number;
+  /**
+   * Consecutive weeks (Monday to Sunday, the runner's calendar) with at least
+   * STREAK_RUNS_PER_WEEK runs. Weekly, not daily: a rest day is training, and
+   * a streak that punishes one is a streak people quit.
+   */
+  weekStreak: number;
+  /** Runs so far in the current week — how close this week is to counting. */
+  runsThisWeek: number;
 }
+
+/** Runs a week needs before it counts toward the streak. */
+export const STREAK_RUNS_PER_WEEK = 2;
 
 /** Whole days since the epoch, counted on the local calendar. */
 const localDayIndex = (t: number): number => {
   const d = new Date(t);
   return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
 };
+
+/** Whole weeks since the epoch, Monday-first, on the local calendar. */
+const localWeekIndex = (t: number): number =>
+  // Day 0 (1 Jan 1970) was a Thursday; +3 slides the boundary to Monday.
+  Math.floor((localDayIndex(t) + 3) / 7);
+
+/**
+ * The weekly streak. The week in progress adds to the streak once it has
+ * its runs, but never breaks it before it is over — on a Tuesday with one
+ * run so far, last week's streak is still alive.
+ */
+export function weekStreak(
+  runs: RunSummaryLike[],
+  now = Date.now()
+): { weekStreak: number; runsThisWeek: number } {
+  const perWeek = new Map<number, number>();
+  for (const r of runs) {
+    const w = localWeekIndex(r.startedAt);
+    perWeek.set(w, (perWeek.get(w) ?? 0) + 1);
+  }
+  const thisWeek = localWeekIndex(now);
+  const runsThisWeek = perWeek.get(thisWeek) ?? 0;
+  let streak = runsThisWeek >= STREAK_RUNS_PER_WEEK ? 1 : 0;
+  for (let w = thisWeek - 1; (perWeek.get(w) ?? 0) >= STREAK_RUNS_PER_WEEK; w--) streak++;
+  return { weekStreak: streak, runsThisWeek };
+}
 
 const paceStr = (secPerKm: number): string => {
   const m = Math.floor(secPerKm / 60);
@@ -42,6 +79,7 @@ export function buildHistoryDigest(
   const digest: RunHistoryDigest = {
     totalRuns: sorted.length,
     runsLast30Days: sorted.filter((r) => now - r.startedAt < 30 * 86_400_000).length,
+    ...weekStreak(sorted, now),
   };
 
   const last = sorted[0];

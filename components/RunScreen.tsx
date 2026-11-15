@@ -36,6 +36,8 @@ interface Props {
   plan?: Plan;
   /** Their saved-run digest — what the coach "remembers" about them. */
   history?: RunHistoryDigest | null;
+  /** Today's mood id for the trainer (lib/moods) — generated lines only. */
+  mood?: string | null;
   /** Best 1/5/10km efforts from history — live PR announcements compare here. */
   personalRecords?: { targetKm: number; sec: number; startedAt: number }[] | null;
   /** Mid-run trainer swap: tapping the persona chip cycles and reports here. */
@@ -64,6 +66,7 @@ export default function RunScreen({
   runner,
   plan = "full",
   history,
+  mood,
   personalRecords,
   onPersonaChange,
   duoWith,
@@ -285,6 +288,7 @@ export default function RunScreen({
     coach.setRunner(runner ?? null);
     coach.setGenerated(planAllowsGenerated(plan));
     coach.setHistory(history ?? null);
+    coach.setMood(mood ?? null);
     coach.setPersonalRecords(personalRecords ?? null);
     if (duoWith && PERSONAS[duoWith]) coach.setDuo(PERSONAS[duoWith]);
     coachRef.current = coach;

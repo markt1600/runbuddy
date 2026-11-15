@@ -23,6 +23,7 @@ import {
   formatTargetPace,
 } from "@/lib/prefs";
 import { isNativeApp, runBuddyNative } from "@/lib/native";
+import type { Mood } from "@/lib/moods";
 import type { SpeedUnit } from "@/lib/units";
 import type { MusicSource, PersonaId } from "@/lib/types";
 import SpotifyTransport from "./SpotifyTransport";
@@ -87,6 +88,8 @@ interface Props {
   onAutoPauseChange: (on: boolean) => void;
   startDelay: boolean;
   onStartDelayChange: (on: boolean) => void;
+  /** The chosen trainer's mood today, when the plan has generated lines. */
+  mood?: Mood | null;
 }
 
 export default function SetupScreen({
@@ -111,6 +114,7 @@ export default function SetupScreen({
   onAutoPauseChange,
   startDelay,
   onStartDelayChange,
+  mood,
 }: Props) {
   const [libraryReady, setLibraryReady] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -280,6 +284,11 @@ export default function SetupScreen({
                   {realVoice && <span className="pick-badge">Real voice</span>}
                 </span>
                 <span className="pick-brief">{p.tagline}</span>
+                {selected && mood && (
+                  <span className="pick-mood">
+                    Today: {mood.emoji} {mood.label}
+                  </span>
+                )}
               </button>
               {duoPill ? (
                 <button

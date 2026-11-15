@@ -3,6 +3,7 @@ import type { Persona, Phrase, PhraseCategory, PhraseCondition, RunStats } from 
 import { vibrate, type VoiceEngine } from "./audio";
 import type { RunEnvironment } from "./enviro";
 import type { RunHistoryDigest } from "./history";
+import { recentLines, rememberLine } from "./lineMemory";
 import { hsFinishMs, wrFinishMs } from "./records";
 import { PERSONAS } from "./personas";
 import { paceFigureFor } from "./paceFigures";
@@ -179,6 +180,7 @@ export class CoachEngine {
   private manualHold = false;
   private runner: RunnerInfo | null = null;
   private history: RunHistoryDigest | null = null;
+  private mood: string | null = null;
   /**
    * Whether this run may ask the model for lines (lib/plan). The server
    * enforces it; this mirror just saves the round trip, so a free run never
@@ -512,6 +514,11 @@ export class CoachEngine {
   }
 
   /** What the runner has done before — so the trainer can actually remember. */
+  /** Today's mood id (lib/moods) — colours generated lines only. */
+  setMood(mood: string | null) {
+    this.mood = mood;
+  }
+
   setHistory(history: RunHistoryDigest | null) {
     this.history = history;
   }
@@ -542,6 +549,7 @@ export class CoachEngine {
         }
       : {};
     const past = this.history ? { runnerHistory: this.history } : {};
+    const feel = this.mood ? { mood: this.mood } : {};
     const tune = this.nowPlaying ? { nowPlaying: this.nowPlaying } : {};
     // Travel mode: the GPS says a different city from the account's home
     // city — the live-generation prompt leans into running-as-a-visitor.
@@ -561,6 +569,7 @@ export class CoachEngine {
       return {
         ...who,
         ...past,
+        ...feel,
         ...tune,
         elapsedMin: Math.round(stats.elapsedMs / 60000),
         // Weekday, date AND zone — so "yesterday"/"back to back" arithmetic in
@@ -581,6 +590,7 @@ export class CoachEngine {
     return {
       ...who,
       ...past,
+      ...feel,
       ...tune,
       distanceKm: Number(stats.distanceKm.toFixed(2)),
       elapsedMin: Math.round(stats.elapsedMs / 60000),
@@ -621,6 +631,8 @@ export class CoachEngine {
 
   /** Does this phrase's time-of-day / weather condition hold right now? */
   private conditionOk(p: Phrase): boolean {
+    // Earned lines stay locked until the history says they have been earned.
+    if (p.minRuns && (this.history?.totalRuns ?? 0) < p.minRuns) return false;
     if (!p.condition) return true;
     const now = this.currentConditions();
     return Array.isArray(p.condition)
@@ -1359,11 +1371,17 @@ export class CoachEngine {
         body: JSON.stringify({
           persona: asPersona,
           category,
-          context: this.buildContext(stats, extra),
+          context: {
+            ...this.buildContext(stats, extra),
+            // What this trainer already improvised for this runner, so the
+            // writer does not open the same way twice.
+            recentLines: recentLines(asPersona),
+          },
         }),
       });
       if (!res.ok) return null;
       const data: { text: string; audioBase64?: string } = await res.json();
+      if (data.text) rememberLine(asPersona, data.text);
       return {
         text: data.text,
         url: data.audioBase64 ? `data:audio/mpeg;base64,${data.audioBase64}` : undefined,

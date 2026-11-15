@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { loadPrTable, type PrTable } from "@/lib/efforts";
 import { formatElapsed, formatPace } from "@/lib/geo";
 import { PERSONAS } from "@/lib/personas";
+import { buildHistoryDigest, STREAK_RUNS_PER_WEEK } from "@/lib/history";
+import { rewardsFor } from "@/lib/rewards";
 import type { PersonaId } from "@/lib/types";
 
 export interface RunSummary {
@@ -73,6 +75,10 @@ export default function HomeScreen({ user, historyAvailable, onOpenRun, onStart 
   }, [historyAvailable]);
 
   const firstName = user.name.split(" ")[0] || "runner";
+  // Streak and badges, derived from the run list on every load — nothing
+  // stored, so they are the same on any device the moment the runs arrive.
+  const rewards = runs && runs.length > 0 ? rewardsFor(buildHistoryDigest(runs)) : null;
+  const weekLeft = rewards ? Math.max(0, STREAK_RUNS_PER_WEEK - rewards.runsThisWeek) : 0;
 
   return (
     <div className="fade-in home">
@@ -100,6 +106,52 @@ export default function HomeScreen({ user, historyAvailable, onOpenRun, onStart 
                 </div>
               );
             })}
+          </div>
+        </>
+      )}
+
+      {rewards && (
+        <>
+          <div className="section-header">Your Streak</div>
+          <div className="card streak-card">
+            <div className="streak-head">
+              <span className="streak-figure">
+                {rewards.weekStreak > 0 ? `🔥 ${rewards.weekStreak}` : "—"}
+              </span>
+              <span className="streak-unit">
+                {rewards.weekStreak === 1 ? "week" : "weeks"} in a row
+              </span>
+            </div>
+            <p className="streak-sub">
+              {weekLeft === 0
+                ? "This week is in the bag."
+                : rewards.weekStreak > 0
+                  ? `${weekLeft} more run${weekLeft === 1 ? "" : "s"} this week keeps it alive.`
+                  : `${weekLeft} more run${weekLeft === 1 ? "" : "s"} this week starts a streak.`}
+              {rewards.next ? ` ${rewards.next}.` : ""}
+            </p>
+            <div className="badge-row" role="list" aria-label="Badges">
+              {rewards.badges.map((b) => (
+                <span
+                  key={b.id}
+                  role="listitem"
+                  className={`badge${b.earned ? " earned" : ""}`}
+                  title={b.earned ? b.label : `${b.label} — ${b.how}`}
+                  aria-label={b.earned ? `${b.label}, earned` : `${b.label}, locked: ${b.how}`}
+                >
+                  <span className="badge-emoji" aria-hidden>
+                    {b.emoji}
+                  </span>
+                  <span className="badge-label">{b.label}</span>
+                </span>
+              ))}
+            </div>
+            {rewards.frame && (
+              <p className="streak-frame">
+                <span className="streak-frame-chip" style={{ borderColor: rewards.frame.color }} />
+                {rewards.frame.label} on your share cards
+              </p>
+            )}
           </div>
         </>
       )}

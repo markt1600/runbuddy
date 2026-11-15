@@ -156,6 +156,13 @@ async function stubAuth(page, me) {
   assert.strictEqual(await page.locator(".run-card").count(), RUNS.length, "wrong card count");
   const firstCard = await page.locator(".run-card").first().innerText();
   assert.match(firstCard, /10\.06/, `card missing distance: ${firstCard}`);
+  // Streak and badges sit above the runs, derived from the same list.
+  assert.strictEqual(await page.locator(".streak-card").count(), 1, "streak card missing on home");
+  assert.ok(await page.locator(".badge").count() >= 10, "badge row missing");
+  assert.ok(await page.locator(".badge.earned").count() >= 1, "a runner with saved runs has no badge");
+  const homeW = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  assert.ok(homeW <= 0, `home scrolls sideways by ${homeW}px`);
+  await page.screenshot({ path: "/tmp/claude-0/-home-user-runbuddy/ba3ee34b-f104-50ac-9aca-77be25db53c2/scratchpad/home-streak.png", fullPage: true });
 
   // The big button leads to setup, where it becomes START RUN; the admin
   // account keeps its admin tab, and Home leads back.

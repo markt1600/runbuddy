@@ -264,6 +264,12 @@ export interface RunCardOptions {
   date?: Date;
   /** Optional photo behind everything, cover-cropped and heavily washed out. */
   background?: HTMLImageElement | null;
+  /**
+   * What the runner's consistency has earned (lib/rewards): a line for the
+   * footer ("🔥 4 WK STREAK · 27 RUNS") and the colour of an earned frame.
+   */
+  stamp?: string | null;
+  frameColor?: string | null;
 }
 
 export function drawRunCard(canvas: HTMLCanvasElement, opts: RunCardOptions) {
@@ -481,7 +487,22 @@ export function drawRunCard(canvas: HTMLCanvasElement, opts: RunCardOptions) {
   ctx.textAlign = "center";
   ctx.font = `600 20px ${fonts.mono}`;
   ctx.fillStyle = INK_FAINT;
-  ctx.fillText("T E K A N   B U D D Y", S / 2, S - 46);
+  ctx.fillText(
+    opts.stamp ? `T E K A N   B U D D Y   ·   ${opts.stamp}` : "T E K A N   B U D D Y",
+    S / 2,
+    S - 46
+  );
+
+  // ---- earned frame ----
+  // Last, so nothing paints over it; inset so a platform's rounded crop of
+  // the square never clips a side.
+  if (opts.frameColor) {
+    ctx.strokeStyle = opts.frameColor;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(21, 21, S - 42, S - 42);
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(33, 33, S - 66, S - 66);
+  }
 }
 
 export function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {

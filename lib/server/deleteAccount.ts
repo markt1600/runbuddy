@@ -133,6 +133,7 @@ export async function deleteAccount(sub: string): Promise<DeletionReport> {
 
   report.cardPhoto = await delOne(`cardbg/${uid}.jpg`).catch(() => false);
   report.presence = await delOne(`presence/${uid}.json`).catch(() => false);
+  await delOne(`memory/${uid}.json`).catch(() => false); // what the trainers remember saying
   report.links = await delLinksTo(sub).catch(() => 0);
   report.subscriber = await delSubscriber(uid);
   // The profile last: while it exists a crashed deletion is retryable from
