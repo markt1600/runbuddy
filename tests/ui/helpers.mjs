@@ -14,8 +14,11 @@ function chromiumPath() {
   if (root && existsSync(root)) {
     for (const d of readdirSync(root)) {
       if (d.startsWith("chromium-")) {
-        const p = `${root}/${d}/chrome-linux/chrome`;
-        if (existsSync(p)) return p;
+        // The folder name changed between Chromium builds.
+        for (const dir of ["chrome-linux", "chrome-linux64"]) {
+          const p = `${root}/${d}/${dir}/chrome`;
+          if (existsSync(p)) return p;
+        }
       }
     }
   }

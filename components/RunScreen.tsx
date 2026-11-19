@@ -11,7 +11,7 @@ import { describeEnvironment, fetchRunEnvironment } from "@/lib/enviro";
 import { CHATTINESS_MAX, CHATTINESS_MIN, chattinessLabel, formatTargetPace } from "@/lib/prefs";
 import { isNativeApp, runBuddyNative } from "@/lib/native";
 import { renderedUrlsFor } from "@/lib/voiceLibrary";
-import { PERSONAS, PERSONA_LIST } from "@/lib/personas";
+import { PERSONAS, CORE_PERSONA_LIST } from "@/lib/personas";
 import type { MusicSource, Persona, PersonaId, RunStats } from "@/lib/types";
 import SpotifyTransport from "./SpotifyTransport";
 
@@ -608,9 +608,10 @@ export default function RunScreen({
    */
   const switchPersona = () => {
     if (!onPersonaChange) return;
-    // The cycle: every solo trainer, then the duo, then round again. The
+    // The cycle: every core trainer, then the duo, then round again (guests
+    // only ever arrive as cameos). The
     // coach keeps all run state across every hop — only the voices change.
-    const cycle: (PersonaId | "duo")[] = [...PERSONA_LIST.map((p) => p.id), "duo"];
+    const cycle: (PersonaId | "duo")[] = [...CORE_PERSONA_LIST.map((p) => p.id), "duo"];
     const current: PersonaId | "duo" = duoActive ? "duo" : persona.id;
     const next = cycle[(cycle.indexOf(current) + 1) % cycle.length];
     const coach = coachRef.current;

@@ -165,3 +165,14 @@ export const PERSONAS: Record<PersonaId, Persona> = {
 };
 
 export const PERSONA_LIST = Object.values(PERSONAS);
+
+/**
+ * Guests: they barge into a run for a cameo skit, but nobody picks them as
+ * their trainer. They stay in PERSONAS (and in Admin and the studio) because
+ * a cameo still needs their voice and their style, and runs saved with them
+ * in the past still need a name and a face.
+ */
+export const GUEST_PERSONA_IDS: PersonaId[] = ["flirty", "loanshark"];
+
+/** The trainers a runner can choose — setup's picker and the mid-run cycle. */
+export const CORE_PERSONA_LIST = PERSONA_LIST.filter((p) => !GUEST_PERSONA_IDS.includes(p.id));

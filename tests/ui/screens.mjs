@@ -52,6 +52,15 @@ await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
 await page.waitForTimeout(1500);
 await page.screenshot({ path: `${OUT}/01-setup.png`, fullPage: true });
 
+// Four core trainers to choose from. Cassie and Ah Long are guests: they
+// turn up in cameos, never in the picker.
+assert.strictEqual(await page.locator(".persona-card").count(), 4, "picker should list the four core trainers");
+assert.strictEqual(
+  await page.locator(".persona-card", { hasText: /Cassie|Loan Shark/ }).count(),
+  0,
+  "a guest trainer is still in the picker"
+);
+
 // Start a run → paper while running; the shell only flips to ink on a pause.
 // Target and chatter sit in plain view on setup, not behind a toggle.
 assert.strictEqual(await page.locator(".section-header", { hasText: "Target" }).count(), 1, "target section hidden");

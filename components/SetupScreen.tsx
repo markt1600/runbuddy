@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { PERSONA_LIST, PERSONAS } from "@/lib/personas";
+import { CORE_PERSONA_LIST, PERSONAS } from "@/lib/personas";
 import {
   hasRenderedAudio,
   loadLibraryState,
@@ -236,7 +236,7 @@ export default function SetupScreen({
       </div>
 
       <div className="picker" role="radiogroup" aria-label="Your trainer">
-        {PERSONA_LIST.map((p) => {
+        {CORE_PERSONA_LIST.map((p) => {
           const selected = duoMode ? p.id === "ahbeng" || p.id === "ahlian" : p.id === personaId;
           const partner = DUO_PARTNER[p.id];
           // The pill sits on the partner of whoever is picked — or, once duo
