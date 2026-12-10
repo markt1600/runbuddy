@@ -16,6 +16,7 @@ const suites = [
   { file: "audio.handoff.test.mjs", flags: ["--import", path.join(dir, "ts-resolve.mjs")] },
   { file: "history.test.mjs", flags: ["--import", path.join(dir, "ts-resolve.mjs")] },
   { file: "freshness.test.mjs", flags: ["--import", path.join(dir, "ts-resolve.mjs")] },
+  { file: "libraryLoad.test.mjs", flags: ["--import", path.join(dir, "ts-resolve.mjs")] },
   { file: "wr.test.mjs", flags: ["--import", path.join(dir, "ts-resolve.mjs")] },
   { file: "efforts.test.mjs", flags: ["--import", path.join(dir, "ts-resolve.mjs")] },
   { file: "cameo.test.mjs", flags: ["--import", path.join(dir, "ts-resolve.mjs")] },

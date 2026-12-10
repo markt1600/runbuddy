@@ -10,7 +10,7 @@ import type { RunHistoryDigest } from "@/lib/history";
 import { describeEnvironment, fetchRunEnvironment } from "@/lib/enviro";
 import { CHATTINESS_MAX, CHATTINESS_MIN, chattinessLabel, formatTargetPace } from "@/lib/prefs";
 import { isNativeApp, runBuddyNative } from "@/lib/native";
-import { renderedUrlsFor } from "@/lib/voiceLibrary";
+import { loadLibraryState, renderedUrlsFor } from "@/lib/voiceLibrary";
 import { PERSONAS, CORE_PERSONA_LIST } from "@/lib/personas";
 import type { MusicSource, Persona, PersonaId, RunStats } from "@/lib/types";
 import SpotifyTransport from "./SpotifyTransport";
@@ -282,6 +282,10 @@ export default function RunScreen({
       if (s) setSpeaker(who ?? null);
     };
     voice.start();
+    // A no-op when the clip list is already in; otherwise one more try at
+    // it now. Lines look their clip up as they are spoken, so a list that
+    // arrives a few seconds into the run still gives the rest of it a voice.
+    void loadLibraryState();
     voiceRef.current = voice;
 
     const coach = new CoachEngine(persona, voice, chattiness, targetKm, targetMin, targetPaceSec);

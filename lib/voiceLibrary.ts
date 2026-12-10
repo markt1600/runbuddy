@@ -132,79 +132,168 @@ function unavailableReason(): string {
   return "Voice rendering is not available.";
 }
 
-/** Load static manifests + server status (flags, blob URLs, extra phrases). */
+type LibraryStatus = {
+  blob: boolean;
+  elevenlabs: boolean;
+  canRender: boolean;
+  rendered: Record<string, string>;
+  renderedAt?: Record<string, string>;
+  renderHashes?: Record<string, Record<string, string>>;
+  promoted?: string[];
+  overrides?: Record<string, Record<string, string>>;
+  extras: Record<string, Phrase[]>;
+  voiceSettings?: Record<PersonaId, { speed: number; volume: number }>;
+  loudness?: Record<
+    PersonaId,
+    { avgDb: number; files: Record<string, number> } | null
+  >;
+};
+
+/** Fold a status payload into the registry. `live` is false for the cached copy. */
+function applyStatus(data: LibraryStatus, live: boolean) {
+  flags = { ...data, statusReached: live };
+  for (const [k, url] of Object.entries(data.rendered)) {
+    // A clip committed with the app wins; anything else follows the server,
+    // so a newer render replaces what the cached copy pointed at.
+    if (staticKeys.has(k)) continue;
+    // Version the URL with its render moment. Audio blobs overwrite in
+    // place at a stable pathname with a year of CDN cache, so a
+    // re-render is otherwise invisible to BOTH the shell's on-disk
+    // voice cache (keyed by URL hash) and any CDN copy — the old
+    // recording would play forever. A changed ?v= makes it a new URL
+    // everywhere at once.
+    const at = data.renderedAt?.[k];
+    const stamp = at ? Date.parse(at) : NaN;
+    urls.set(k, isFinite(stamp) ? `${url}?v=${Math.floor(stamp / 1000)}` : url);
+  }
+  for (const [k, at] of Object.entries(data.renderedAt ?? {})) {
+    renderedAt.set(k, at);
+  }
+  promoted.clear();
+  for (const k of data.promoted ?? []) promoted.add(k);
+  for (const persona of Object.keys(extras) as PersonaId[]) {
+    extras[persona] = data.extras?.[persona] ?? [];
+    renderHashes[persona] = data.renderHashes?.[persona] ?? {};
+    textOverrides[persona] = data.overrides?.[persona] ?? {};
+    const speed = data.voiceSettings?.[persona]?.speed;
+    if (typeof speed === "number") voiceSpeeds[persona] = speed;
+    const volume = data.voiceSettings?.[persona]?.volume;
+    if (typeof volume === "number") voiceVolumes[persona] = volume;
+    const loud = data.loudness?.[persona];
+    if (loud && isFinite(loud.avgDb)) {
+      trainerAvgDb.set(persona, loud.avgDb);
+      for (const [id, db] of Object.entries(loud.files ?? {})) {
+        if (isFinite(db)) clipDb.set(key(persona, id), db);
+      }
+    }
+  }
+}
+
+// The last status the server gave us, kept on the device. Without it, one
+// failed fetch at launch left the registry empty, and an empty registry
+// means every line of the run comes out in the phone's own voice — even
+// though the shell has the clips themselves cached on disk.
+const STATUS_CACHE_KEY = "runbuddy-library-status";
+
+function readCachedStatus(): LibraryStatus | null {
+  try {
+    const raw = localStorage.getItem(STATUS_CACHE_KEY);
+    const data = raw ? (JSON.parse(raw) as LibraryStatus) : null;
+    return data && typeof data.rendered === "object" ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+let manifestsLoaded = false;
+const staticKeys = new Set<string>(); // clips shipped in the bundle's /audio folder
+let loading: Promise<void> | null = null;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retryDelayMs = 5_000;
+
+/** True once the server's own answer is in (not merely the cached copy). */
+export function libraryStatusReached(): boolean {
+  return flags.statusReached;
+}
+
+/**
+ * Load static manifests + server status (flags, blob URLs, extra phrases).
+ *
+ * A load that never reached the server is NOT final. It used to be: the
+ * "loaded" latch was set before the fetch, so a single failure at launch —
+ * the app opened in a lift, a slow first request — was never retried, and
+ * the shell keeps its page alive for days. Now a failed load falls back to
+ * the cached copy, retries by itself with a growing delay, and any later
+ * call (every visit to setup, the start of every run) tries again too.
+ */
 export async function loadLibraryState(force = false): Promise<void> {
-  if (stateLoaded && !force) return;
+  if (stateLoaded && flags.statusReached && !force) return;
+  if (loading) return loading;
+  loading = loadOnce().finally(() => {
+    loading = null;
+  });
+  return loading;
+}
+
+async function loadOnce(): Promise<void> {
   stateLoaded = true;
 
-  for (const persona of Object.keys(PHRASE_LIBRARY) as PersonaId[]) {
-    try {
-      const res = await fetch(`/audio/${persona}/manifest.json`);
-      if (res.ok) {
-        const ids: string[] = await res.json();
-        ids.forEach((id) => urls.set(key(persona, id), `/audio/${persona}/${id}.mp3`));
+  if (!manifestsLoaded) {
+    manifestsLoaded = true;
+    for (const persona of Object.keys(PHRASE_LIBRARY) as PersonaId[]) {
+      try {
+        const res = await fetch(`/audio/${persona}/manifest.json`);
+        if (res.ok) {
+          const ids: string[] = await res.json();
+          ids.forEach((id) => {
+            staticKeys.add(key(persona, id));
+            urls.set(key(persona, id), `/audio/${persona}/${id}.mp3`);
+          });
+        }
+      } catch {
+        /* no static library — fine */
       }
-    } catch {
-      /* no static library — fine */
     }
   }
 
+  let reached = false;
   try {
-    const res = await fetch("/api/library/status");
+    // Bounded: a request that hangs on a bad connection must fail and be
+    // retried, not hold the registry empty for as long as it likes.
+    const res = await fetch("/api/library/status", {
+      signal: typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+        ? AbortSignal.timeout(20_000)
+        : undefined,
+    });
     if (res.ok) {
-      const data: {
-        blob: boolean;
-        elevenlabs: boolean;
-        canRender: boolean;
-        rendered: Record<string, string>;
-        renderedAt?: Record<string, string>;
-        renderHashes?: Record<string, Record<string, string>>;
-        promoted?: string[];
-        overrides?: Record<string, Record<string, string>>;
-        extras: Record<string, Phrase[]>;
-        voiceSettings?: Record<PersonaId, { speed: number; volume: number }>;
-        loudness?: Record<
-          PersonaId,
-          { avgDb: number; files: Record<string, number> } | null
-        >;
-      } = await res.json();
-      flags = { ...data, statusReached: true };
-      for (const [k, url] of Object.entries(data.rendered)) {
-        if (urls.has(k)) continue;
-        // Version the URL with its render moment. Audio blobs overwrite in
-        // place at a stable pathname with a year of CDN cache, so a
-        // re-render is otherwise invisible to BOTH the shell's on-disk
-        // voice cache (keyed by URL hash) and any CDN copy — the old
-        // recording would play forever. A changed ?v= makes it a new URL
-        // everywhere at once.
-        const at = data.renderedAt?.[k];
-        const stamp = at ? Date.parse(at) : NaN;
-        urls.set(k, isFinite(stamp) ? `${url}?v=${Math.floor(stamp / 1000)}` : url);
-      }
-      for (const [k, at] of Object.entries(data.renderedAt ?? {})) {
-        renderedAt.set(k, at);
-      }
-      promoted.clear();
-      for (const k of data.promoted ?? []) promoted.add(k);
-      for (const persona of Object.keys(extras) as PersonaId[]) {
-        extras[persona] = data.extras?.[persona] ?? [];
-        renderHashes[persona] = data.renderHashes?.[persona] ?? {};
-        textOverrides[persona] = data.overrides?.[persona] ?? {};
-        const speed = data.voiceSettings?.[persona]?.speed;
-        if (typeof speed === "number") voiceSpeeds[persona] = speed;
-        const volume = data.voiceSettings?.[persona]?.volume;
-        if (typeof volume === "number") voiceVolumes[persona] = volume;
-        const loud = data.loudness?.[persona];
-        if (loud && isFinite(loud.avgDb)) {
-          trainerAvgDb.set(persona, loud.avgDb);
-          for (const [id, db] of Object.entries(loud.files ?? {})) {
-            if (isFinite(db)) clipDb.set(key(persona, id), db);
-          }
-        }
+      const data = (await res.json()) as LibraryStatus;
+      applyStatus(data, true);
+      reached = true;
+      try {
+        localStorage.setItem(STATUS_CACHE_KEY, JSON.stringify(data));
+      } catch {
+        /* quota or private mode — the cache is a safety net, not a need */
       }
     }
   } catch {
-    /* offline or route missing — flags stay pessimistic */
+    /* offline, timed out or route missing */
+  }
+
+  if (reached) {
+    retryDelayMs = 5_000;
+    return;
+  }
+  // Not reached: speak from the last known library meanwhile, and keep trying.
+  if (!flags.statusReached) {
+    const cached = readCachedStatus();
+    if (cached) applyStatus(cached, false);
+    if (!retryTimer && typeof setTimeout !== "undefined") {
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        void loadLibraryState();
+      }, retryDelayMs);
+      retryDelayMs = Math.min(retryDelayMs * 2, 60_000);
+    }
   }
 }
 
