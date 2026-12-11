@@ -5,7 +5,11 @@
 const KEY = "runbuddy-chattiness";
 
 export const CHATTINESS_DEFAULT = 1.0;
-export const CHATTINESS_MIN = 0.5;
+export const CHATTINESS_MIN = 0.25;
+/** The dial's bottom stop: the trainer speaks at the start and the finish only. */
+export const CHATTINESS_SILENT = 0.25;
+/** One stop up: the start, the finish, pauses, the target and each kilometre. */
+export const CHATTINESS_ESSENTIALS = 0.5;
 export const CHATTINESS_MAX = 2.0;
 
 export function loadChattiness(): number {
@@ -111,10 +115,11 @@ export function formatTargetPace(sec: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-// One distinct name per slider stop (0.5 → 2.0 in 0.25 steps = 7 positions),
-// with "Non-stop" reserved for the very top.
+// One distinct name per slider stop (0.25 → 2.0 in 0.25 steps = 8 positions),
+// with "Silent" at the very bottom and "Non-stop" reserved for the very top.
 export function chattinessLabel(v: number): string {
-  if (v <= 0.5) return "Essentials only";
+  if (v <= CHATTINESS_SILENT) return "Silent";
+  if (v <= CHATTINESS_ESSENTIALS) return "Essentials only";
   if (v <= 0.75) return "Quiet";
   if (v <= 1.0) return "Normal";
   if (v <= 1.25) return "Talkative";

@@ -47,6 +47,14 @@ const PROGRESS_MARKS = [0.1, 0.25, 1 / 3, 0.5, 2 / 3, 0.75, 0.9, 0.94, 0.97, 0.9
  * shout-outs still get through: those are a person, not the trainer.
  */
 const ESSENTIALS_AT = 0.5;
+/**
+ * One stop below that is silent: the five-second call before the start, one
+ * short line when the run begins, one when it ends — and nothing in between.
+ * No kilometres, no splits, no target, no words on a pause (the run screen's
+ * pause and resume beeps still sound; they are not the trainer). A friend's
+ * shout-out still gets through, for the same reason as above.
+ */
+const SILENT_AT = 0.25;
 
 const FRESH_ANECDOTE_CHANCE = 0.5; // odds an anecdote slot asks the API for new material
 const FRESH_ENCOURAGE_CHANCE = 0.25; // odds regular encouragement is freshly generated
@@ -220,7 +228,7 @@ export class CoachEngine {
   ) {
     this.persona = persona;
     this.voice = voice;
-    this.chattiness = Math.min(2, Math.max(0.5, chattiness));
+    this.chattiness = Math.min(2, Math.max(SILENT_AT, chattiness));
     this.targetKm = targetKm > 0 ? targetKm : 0;
     this.targetMin = targetMin > 0 ? targetMin : 0;
     this.targetPaceSec = targetPaceSec > 0 ? targetPaceSec : 0;
@@ -312,6 +320,11 @@ export class CoachEngine {
     return this.chattiness <= ESSENTIALS_AT;
   }
 
+  /** The very bottom of the dial, see SILENT_AT. Silent is also essentials. */
+  private get silent(): boolean {
+    return this.chattiness <= SILENT_AT;
+  }
+
   /** Gap until the next scheduled interjection, scaled by the chatter setting. */
   private gap(range: [number, number]): number {
     return between(range) / this.chattiness;
@@ -323,7 +336,7 @@ export class CoachEngine {
    * already scheduled under the old setting finally comes round.
    */
   setChattiness(v: number) {
-    const next = Math.min(2, Math.max(0.5, v));
+    const next = Math.min(2, Math.max(SILENT_AT, v));
     if (next === this.chattiness) return;
     const now = Date.now();
     const ratio = this.chattiness / next; // chattier => shorter remaining wait
@@ -721,6 +734,13 @@ export class CoachEngine {
       this.cameoAt = now + (5 + Math.random() * 7) * 60_000;
     }
 
+    // Silent: one short "we're off" line from the library and no more — no
+    // monologue, no generated intro, no partner chiming in behind it.
+    if (this.silent) {
+      this.sayFromLibrary("start");
+      return;
+    }
+
     // ~10s intro at the start line. Prefer a freshly generated one (never the
     // same twice), but don't leave the runner in silence: if the API hasn't
     // answered within 2.5s, fall back to the library rotation and let the
@@ -861,6 +881,9 @@ export class CoachEngine {
    * persona's own voice like everything else.
    */
   sayCountdown(index: number) {
+    // Silent keeps exactly one call: five seconds before the run starts.
+    // The ten-second line goes, and so does the count back in from a pause.
+    if (this.silent && (index !== 1 || this.runStarted)) return;
     const pool = allPhrasesFor(this.persona.id, "countdown");
     const phrase = pool[index];
     if (!phrase) return;
@@ -889,13 +912,13 @@ export class CoachEngine {
   onPause() {
     this.manualHold = true;
     this.beginPause();
-    this.sayFromLibrary("paused", { topic: PAUSE_TOPIC });
+    if (!this.silent) this.sayFromLibrary("paused", { topic: PAUSE_TOPIC });
   }
 
   onResume() {
     this.manualHold = false;
     this.endPause();
-    this.sayFromLibrary("resumed", { topic: PAUSE_TOPIC });
+    if (!this.silent) this.sayFromLibrary("resumed", { topic: PAUSE_TOPIC });
   }
 
   /**
@@ -906,13 +929,13 @@ export class CoachEngine {
   onAutoPause() {
     if (this.manualHold) return;
     this.beginPause();
-    this.sayFromLibrary("auto_paused", { topic: PAUSE_TOPIC });
+    if (!this.silent) this.sayFromLibrary("auto_paused", { topic: PAUSE_TOPIC });
   }
 
   onAutoResume() {
     if (this.manualHold) return;
     this.endPause();
-    this.sayFromLibrary("auto_resumed", { topic: PAUSE_TOPIC });
+    if (!this.silent) this.sayFromLibrary("auto_resumed", { topic: PAUSE_TOPIC });
   }
 
   private beginPause() {
@@ -1185,12 +1208,16 @@ export class CoachEngine {
    * doesn't replay a checkpoint already passed.
    */
   private tickEssentials(stats: RunStats) {
+    // Silent still keeps the books — which marks and kilometres have gone by
+    // — so turning the dial up mid-run starts from here instead of reading
+    // out every kilometre already run.
+    const quiet = this.silent;
     if (this.targetMin > 0) {
       const frac = stats.elapsedMs / (this.targetMin * 60_000);
       const passed = PROGRESS_MARKS.filter((m) => frac >= m);
       const hit = passed.includes(1) && !this.progressDone.has(1);
       passed.forEach((m) => this.progressDone.add(m));
-      if (hit) this.sayFromLibrary("target_hit");
+      if (hit && !quiet) this.sayFromLibrary("target_hit");
       return; // treadmill: no kilometres to mark
     }
     if (this.targetKm > 0) {
@@ -1201,13 +1228,14 @@ export class CoachEngine {
       if (hit) {
         // The target landing on a whole kilometre would otherwise be announced twice.
         this.lastKmAnnounced = Math.max(this.lastKmAnnounced, Math.floor(stats.distanceKm));
-        this.sayFromLibrary("target_hit");
+        if (!quiet) this.sayFromLibrary("target_hit");
         return;
       }
     }
     const km = Math.floor(stats.distanceKm);
     if (km > this.lastKmAnnounced) {
       this.lastKmAnnounced = km;
+      if (quiet) return;
       this.sayKmMarker(km);
       const lastKmSec = this.lastKmPaceSec(stats, km);
       if (lastKmSec !== null) this.sayPaceSplit(lastKmSec);

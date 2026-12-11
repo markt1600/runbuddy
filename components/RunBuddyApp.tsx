@@ -24,6 +24,7 @@ import { ensureVoiceLibrary } from "@/lib/voiceLibrary";
 import { loadSpeedUnit, saveSpeedUnit, type SpeedUnit } from "@/lib/units";
 import {
   CHATTINESS_DEFAULT,
+  CHATTINESS_SILENT,
   START_DELAY_SEC,
   loadAutoPause,
   loadChattiness,
@@ -605,6 +606,7 @@ export default function RunBuddyApp() {
           history={runHistory}
           mood={mood?.id ?? null}
           generated={planAllowsGenerated(auth.plan ?? "full")}
+          silent={chattiness <= CHATTINESS_SILENT}
           onDone={() => {
             setFinalStats(null);
             setSavedRunId(null);

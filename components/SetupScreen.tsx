@@ -15,6 +15,8 @@ import { audioSessionSupported } from "@/lib/audio";
 import {
   CHATTINESS_MAX,
   CHATTINESS_MIN,
+  CHATTINESS_SILENT,
+  CHATTINESS_ESSENTIALS,
   START_DELAY_SEC,
   TARGET_OPTIONS,
   TARGET_PACE_OPTIONS,
@@ -493,9 +495,11 @@ export default function SetupScreen({
           <div className="chatter-label">
             {chattinessLabel(chattiness)}
             {chattiness === 1 ? " (default)" : ""}
-            {chattiness <= CHATTINESS_MIN
-              ? " — start, finish, pause and resume, target hit and each kilometre with its split. Nothing else, so your music or podcast plays through."
-              : " — km markers and pace reactions always fire; this tunes how often the in-between talking happens. All the way left is essentials only."}
+            {chattiness <= CHATTINESS_SILENT
+              ? " — a five-second call, one line at the start and one at the finish. No kilometres, no splits, nothing in between; pause and resume are beeps only."
+              : chattiness <= CHATTINESS_ESSENTIALS
+                ? " — start, finish, pause and resume, target hit and each kilometre with its split. Nothing else, so your music or podcast plays through."
+                : " — km markers and pace reactions always fire; this tunes how often the in-between talking happens. The two stops on the left are essentials only, then silent."}
           </div>
         </div>
 

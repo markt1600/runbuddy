@@ -30,6 +30,8 @@ interface Props {
   mood?: string | null;
   /** Whether the plan includes generated lines — the memory is only kept for those. */
   generated?: boolean;
+  /** Silent runs: the closing line is written on the card but not spoken. */
+  silent?: boolean;
   onDone: () => void;
 }
 
@@ -123,6 +125,7 @@ export default function SummaryScreen({
   history,
   mood,
   generated = true,
+  silent = false,
   onDone,
 }: Props) {
   const [comment, setComment] = useState<string | null>(null);
@@ -276,7 +279,7 @@ export default function SummaryScreen({
     // only needs to play a single line in the foreground.
     const voice = new VoiceEngine(persona);
     voiceRef.current = voice;
-    void fetchComment(stats, true);
+    void fetchComment(stats, !silent);
     return () => {
       disposedRef.current = true;
       voiceRef.current = null;
